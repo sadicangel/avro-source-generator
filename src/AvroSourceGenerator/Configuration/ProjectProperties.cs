@@ -1,5 +1,8 @@
-﻿using AvroSourceGenerator.Compiler.Configuration;
+﻿using System.Collections.Immutable;
+using AvroSourceGenerator.Compiler.Configuration;
+using AvroSourceGenerator.Diagnostics;
 using AvroSourceGenerator.Templating;
+using AvroSourceGenerator.Text;
 using Microsoft.CodeAnalysis.Diagnostics;
 
 namespace AvroSourceGenerator.Configuration;
@@ -11,71 +14,87 @@ internal sealed record ProjectProperties(
     string RecordDeclaration,
     ReferenceResolution ReferenceResolution,
     DuplicateResolution DuplicateResolution,
-    bool NativeUnions)
+    bool NativeUnions,
+    ImmutableArray<AvroDiagnostic> Diagnostics)
 {
+    public bool Equals(ProjectProperties? other) =>
+        other is not null &&
+        AvroLibrary == other.AvroLibrary &&
+        LanguageFeatures == other.LanguageFeatures &&
+        AccessModifier == other.AccessModifier &&
+        RecordDeclaration == other.RecordDeclaration &&
+        ReferenceResolution == other.ReferenceResolution &&
+        DuplicateResolution == other.DuplicateResolution &&
+        NativeUnions == other.NativeUnions &&
+        Diagnostics.SequenceEqual(other.Diagnostics);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(AvroLibrary);
+        hash.Add(LanguageFeatures);
+        hash.Add(AccessModifier);
+        hash.Add(RecordDeclaration);
+        hash.Add(ReferenceResolution);
+        hash.Add(DuplicateResolution);
+        hash.Add(NativeUnions);
+        foreach (var diagnostic in Diagnostics)
+            hash.Add(diagnostic);
+
+        return hash.ToHashCode();
+    }
+
     public static ProjectProperties FromAnalyzerOptions(AnalyzerConfigOptionsProvider provider, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var avroLibrary = AvroLibrary.Auto;
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorAvroLibrary",
-                out var avroLibraryString) &&
-            Enum.TryParse<AvroLibrary>(avroLibraryString, ignoreCase: true, out var parsedAvroLibrary))
-        {
-            avroLibrary = parsedAvroLibrary;
-        }
+        var globalOptions = provider.GlobalOptions;
+        var diagnostics = ImmutableArray.CreateBuilder<AvroDiagnostic>();
 
-        var languageFeatures = LanguageFeatures.All;
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorLanguageFeatures",
-                out var languageFeaturesString) &&
-            Enum.TryParse<LanguageFeatures>(languageFeaturesString, ignoreCase: true, out var parsedLanguageFeatures))
-        {
-            languageFeatures = parsedLanguageFeatures;
-        }
+        var avroLibrary = ReadEnum(BuildPropertyNames.AvroLibrary, AvroLibrary.Auto,
+            invalidValue: AvroLibrary.None, allowedValues: "Auto, None, Apache");
+        var languageFeatures = ReadEnum(BuildPropertyNames.LanguageFeatures, LanguageFeatures.All);
 
-        var nativeUnions = provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorNativeUnions",
-                out var nativeUnionsString) &&
-            bool.TryParse(nativeUnionsString, out var parsedNativeUnions) && parsedNativeUnions;
+        var nativeUnions = false;
+        if (GetValue(BuildPropertyNames.NativeUnions) is { } nativeUnionsText && !bool.TryParse(nativeUnionsText, out nativeUnions))
+            ReportInvalidValue(BuildPropertyNames.NativeUnions, nativeUnionsText, "true, false");
 
-        var accessModifier = AccessModifier.Public;
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorAccessModifier",
-                out var accessModifierString) &&
-            Enum.TryParse<AccessModifier>(accessModifierString, ignoreCase: true, out var parsedAccessModifier))
-        {
-            accessModifier = parsedAccessModifier;
-        }
+        var accessModifier = ReadEnum(BuildPropertyNames.AccessModifier, AccessModifier.Public);
 
         var recordDeclaration = "record";
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorRecordDeclaration",
-                out var recordDeclarationString) &&
-            recordDeclarationString is "record" or "class")
+        if (GetValue(BuildPropertyNames.RecordDeclaration) is { } recordDeclarationText)
         {
-            recordDeclaration = recordDeclarationString;
+            if (recordDeclarationText is "record" or "class")
+                recordDeclaration = recordDeclarationText;
+            else
+                ReportInvalidValue(BuildPropertyNames.RecordDeclaration, recordDeclarationText, "record, class");
         }
 
-        var referenceResolution = ReferenceResolution.Strict;
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorReferenceResolution",
-                out var referenceResolutionString) &&
-            Enum.TryParse<ReferenceResolution>(referenceResolutionString, ignoreCase: true, out var parsedReferenceResolution))
+        var referenceResolution = ReadEnum(BuildPropertyNames.ReferenceResolution, ReferenceResolution.Strict);
+        var duplicateResolution = ReadEnum(BuildPropertyNames.DuplicateResolution, DuplicateResolution.Error);
+
+        return new ProjectProperties(avroLibrary, languageFeatures, accessModifier, recordDeclaration,
+            referenceResolution, duplicateResolution, nativeUnions, diagnostics.ToImmutable());
+
+        TEnum ReadEnum<TEnum>(string property, TEnum defaultValue, TEnum? invalidValue = null, string? allowedValues = null)
+            where TEnum : struct, Enum
         {
-            referenceResolution = parsedReferenceResolution;
+            if (GetValue(property) is not { } text)
+                return defaultValue;
+
+            if (NamedEnumValues<TEnum>.TryParse(text, out var value))
+                return value;
+
+            ReportInvalidValue(property, text, allowedValues ?? NamedEnumValues<TEnum>.AllowedValues);
+            return invalidValue ?? defaultValue;
         }
 
-        var duplicateResolution = DuplicateResolution.Error;
-        if (provider.GlobalOptions.TryGetValue(
-                "build_property.AvroSourceGeneratorDuplicateResolution",
-                out var duplicateResolutionString) &&
-            Enum.TryParse<DuplicateResolution>(duplicateResolutionString, ignoreCase: true, out var parsedDuplicateResolution))
-        {
-            duplicateResolution = parsedDuplicateResolution;
-        }
+        string? GetValue(string property) =>
+            globalOptions.TryGetValue($"build_property.{property}", out var value) && !string.IsNullOrWhiteSpace(value)
+                ? value
+                : null;
 
-        return new ProjectProperties(avroLibrary, languageFeatures, accessModifier, recordDeclaration, referenceResolution, duplicateResolution, nativeUnions);
+        void ReportInvalidValue(string property, string value, string allowedValues) =>
+            diagnostics.Add(new AvroDiagnostic(AvroDiagnosticCode.InvalidBuildOption, SourceSpan.None, property, value, allowedValues));
     }
 }

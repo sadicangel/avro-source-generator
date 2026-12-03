@@ -15,7 +15,11 @@ public readonly record struct GeneratorInput(
     GeneratorDriver GeneratorDriver,
     ImmutableArray<AdditionalText> AdditionalTexts)
 {
-    public static GeneratorInput Create(ImmutableArray<ProjectFile> projectFiles, ImmutableArray<MetadataReference> references, ProjectConfig projectConfig)
+    public static GeneratorInput Create(
+        ImmutableArray<ProjectFile> projectFiles,
+        ImmutableArray<MetadataReference> references,
+        ProjectConfig projectConfig,
+        IncrementalGeneratorOutputKind disabledOutputs = IncrementalGeneratorOutputKind.None)
     {
         var parseOptions = new CSharpParseOptions(projectConfig.LanguageVersion);
         var syntaxTrees = projectFiles.Where(f => f.IsSource)
@@ -45,7 +49,7 @@ public readonly record struct GeneratorInput(
             parseOptions: parseOptions,
             optionsProvider: optionsProvider,
             driverOptions: new GeneratorDriverOptions(
-                IncrementalGeneratorOutputKind.None,
+                disabledOutputs,
                 trackIncrementalGeneratorSteps: true));
 
         return new GeneratorInput(compilation, optionsProvider, generatorDriver, additionalTexts);

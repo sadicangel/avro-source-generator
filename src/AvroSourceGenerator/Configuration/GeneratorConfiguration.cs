@@ -47,7 +47,7 @@ internal sealed record GeneratorConfiguration(
         var generationTarget = GetGenerationTarget(removedChr ? AvroLibrary.None : projectProperties.AvroLibrary, compilationEnvironment.LanguageVersion, compilationEnvironment.AvroLibraries, out var diagnostics);
         if (removedChr) diagnostics = [new AvroDiagnostic(AvroDiagnosticCode.ChrAvroSupportRemoved, SourceSpan.None)];
         var languageFeatures = GetLanguageFeatures(projectProperties, generationTarget) & MapVersionToFeatures(compilationEnvironment.LanguageVersion);
-        return new GeneratorConfiguration(generationTarget, languageFeatures, projectProperties.AccessModifier, projectProperties.ReferenceResolution, projectProperties.DuplicateResolution, diagnostics);
+        return new GeneratorConfiguration(generationTarget, languageFeatures, projectProperties.AccessModifier, projectProperties.ReferenceResolution, projectProperties.DuplicateResolution, projectProperties.Diagnostics.AddRange(diagnostics));
     }
 
     private static GenerationTarget GetGenerationTarget(AvroLibrary avroLibrary, LanguageVersion languageVersion, ImmutableArray<AvroLibraryReference> references, out ImmutableArray<AvroDiagnostic> diagnostics)

@@ -15,7 +15,6 @@ public sealed class RuntimeSelectionTests
     [InlineData("Chr", false)]
     [InlineData("chr", true)]
     [InlineData(" CHR ", false)]
-    [InlineData("2", true)]
     [InlineData("Auto", true)]
     [InlineData(null, true)]
     public void Removed_runtime_reports_a_migration_error_and_emits_fallback_models(string? library, bool referencesChr)

@@ -75,3 +75,4 @@ AVROSG6004  | Compiler      | Warning  | Unused import
 AVROSG7000  | Configuration | Warning  | No Avro library detected
 AVROSG7001  | Configuration | Warning  | Multiple Avro libraries detected
 AVROSG7002  | Configuration | Error    | Chr.Avro support removed
+AVROSG7003  | Configuration | Error    | Invalid build option

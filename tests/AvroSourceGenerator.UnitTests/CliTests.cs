@@ -398,6 +398,8 @@ public sealed class CliTests : IDisposable
     [InlineData("--library", "unknown")]
     [InlineData("--library", "Apache,None")]
     [InlineData("--access-modifier", "1")]
+    [InlineData("--access-modifier", "99")]
+    [InlineData("--language-features", "Records,")]
     [InlineData("--language-features", "Records,64")]
     [InlineData("--preview-features", "Unions,invalid")]
     [InlineData("--reference-resolution", "Strict,Deferred")]

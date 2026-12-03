@@ -81,9 +81,9 @@ public sealed class AvroSourceGenerator : IIncrementalGenerator
             .Select(AvroTemplate.Render)
             .WithTrackingName(TrackingNames.RenderedFile);
 
-        context.RegisterImplementationSourceOutput(generatorConfigurationProvider, EmitDiagnostics);
-        context.RegisterImplementationSourceOutput(avroCompilationProvider, EmitDiagnostics);
-        context.RegisterImplementationSourceOutput(renderedFileProvider, EmitSchemas);
+        context.RegisterSourceOutput(generatorConfigurationProvider, EmitDiagnostics);
+        context.RegisterSourceOutput(avroCompilationProvider, EmitDiagnostics);
+        context.RegisterSourceOutput(renderedFileProvider, EmitSchemas);
     }
 
     private static void EmitDiagnostics(SourceProductionContext context, GeneratorConfiguration configuration) =>

@@ -80,6 +80,7 @@ public static class MessageTemplate
     public const string NoAvroLibraryDetected = "AvroSourceGeneratorAvroLibrary is 'Auto', but no supported Avro library was found";
     public const string MultipleAvroLibrariesDetected = "Multiple Avro libraries are referenced: {0}; set AvroSourceGeneratorAvroLibrary explicitly";
     public const string ChrAvroSupportRemoved = "Chr.Avro support was removed in AvroSourceGenerator 0.8.0; migrate to Apache.Avro and select Apache, select None for standalone models, or stay on AvroSourceGenerator 0.7.x";
+    public const string InvalidBuildOption = "MSBuild property '{0}' has invalid value '{1}'. Use {2}.";
 
     public static string Get(AvroDiagnosticCode code) => code switch
     {
@@ -161,6 +162,7 @@ public static class MessageTemplate
         AvroDiagnosticCode.NoAvroLibraryDetected => NoAvroLibraryDetected,
         AvroDiagnosticCode.MultipleAvroLibrariesDetected => MultipleAvroLibrariesDetected,
         AvroDiagnosticCode.ChrAvroSupportRemoved => ChrAvroSupportRemoved,
+        AvroDiagnosticCode.InvalidBuildOption => InvalidBuildOption,
         _ => throw new ArgumentOutOfRangeException(nameof(code), code, null)
     };
 }

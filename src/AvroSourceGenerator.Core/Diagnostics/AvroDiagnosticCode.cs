@@ -81,6 +81,7 @@ public enum AvroDiagnosticCode
     NoAvroLibraryDetected = 7000,
     MultipleAvroLibrariesDetected = 7001,
     ChrAvroSupportRemoved = 7002,
+    InvalidBuildOption = 7003,
 }
 
 public static class AvroDiagnosticCodeExtensions

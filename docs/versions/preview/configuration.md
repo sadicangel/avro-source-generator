@@ -17,6 +17,8 @@ Configure the generator with MSBuild properties in your consuming project's `.cs
 | `AvroSourceGeneratorReferenceResolution` | `Strict` | `Strict`, `Deferred` |
 | `AvroSourceGeneratorNativeUnions` | `false` | `true`, `false` |
 
+Omitted or blank values use the defaults above. Enum names are case-insensitive. Numeric enum values are invalid. An invalid setting reports `AVROSG7003` with the property name and supported values. The build fails and the generator still emits models using the default for that property. An invalid `AvroSourceGeneratorAvroLibrary` value uses `None` to generate standalone models.
+
 Explicit `Chr` settings or automatic Chr detection report `AVROSG7002` and generate standalone fallback models. See [migration guidance]({{ '/libraries/#migrating-from-chravro' | relative_url }}).
 
 ## Access modifier
@@ -51,7 +53,9 @@ Usually, leave this unset and let the generator follow your project's C# version
 </PropertyGroup>
 ```
 
-For example, this avoids generating `required` properties. A feature-set value controls generated syntax; it does not install a compiler or change the project's `LangVersion`. Choose a feature set your compiler supports.
+You can also combine feature names such as `NullableReferenceTypes,InitOnlyProperties`. See the [CLI language feature list]({{ '/cli/#options' | relative_url }}) for presets and individual flags.
+
+For example, `CSharp10` avoids generating `required` properties. A feature-set value controls generated syntax; it does not install a compiler or change the project's `LangVersion`. Choose a feature set your compiler supports.
 
 ## Library selection
 

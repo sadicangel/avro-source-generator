@@ -8,11 +8,14 @@ namespace AvroSourceGenerator.UnitTests;
 
 public sealed class ProjectPropertiesTests
 {
+    private static readonly ProjectFile s_sample = ProjectFile.Schema(
+        """{"type":"record","name":"Sample","fields":[{"name":"Value","type":"int"}]}""", "sample.avsc");
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("invalid")]
-    public void Missing_empty_and_invalid_options_receive_concrete_defaults(string? value)
+    [InlineData("  ")]
+    public void Missing_and_blank_options_receive_concrete_defaults(string? value)
     {
         var config = new ProjectConfig();
         if (value is not null)
@@ -28,7 +31,138 @@ public sealed class ProjectPropertiesTests
 
         Assert.Equal(new ProjectProperties(
             AvroLibrary.Auto, LanguageFeatures.All, AccessModifier.Public, "record",
-            ReferenceResolution.Strict, DuplicateResolution.Error, false), Read(config));
+            ReferenceResolution.Strict, DuplicateResolution.Error, false, []), Read(config));
+    }
+
+    [Fact]
+    public void Valid_explicit_options_are_parsed()
+    {
+        var config = new ProjectConfig
+        {
+            AvroLibrary = "aPaChE",
+            LanguageFeatures = "nullableReferenceTypes, Records",
+            NativeUnions = "TRUE",
+            AccessModifier = " internal ",
+            RecordDeclaration = "class",
+            ReferenceResolution = "deferred",
+            DuplicateResolution = "ignore",
+        };
+
+        Assert.Equal(new ProjectProperties(
+            AvroLibrary.Apache, LanguageFeatures.NullableReferenceTypes | LanguageFeatures.Records, AccessModifier.Internal, "class",
+            ReferenceResolution.Deferred, DuplicateResolution.Ignore, true, []), Read(config));
+    }
+
+    [Theory]
+    [InlineData("AvroLibrary", "Apahce")]
+    [InlineData("AvroLibrary", "2")]
+    [InlineData("AvroLibrary", "2147483647")]
+    [InlineData("AvroLibrary", "Apache,None")]
+    [InlineData("LanguageFeatures", "invalid")]
+    [InlineData("LanguageFeatures", "Records,64")]
+    [InlineData("LanguageFeatures", "2147483648")]
+    [InlineData("LanguageFeatures", "Records,")]
+    [InlineData("NativeUnions", "1")]
+    [InlineData("AccessModifier", "invalid")]
+    [InlineData("AccessModifier", "1")]
+    [InlineData("AccessModifier", "99")]
+    [InlineData("RecordDeclaration", "invalid")]
+    [InlineData("ReferenceResolution", "Strict,Deferred")]
+    [InlineData("DuplicateResolution", "unknown")]
+    public void Invalid_options_report_the_property_and_generate_fallback_models(string option, string value)
+    {
+        var property = "AvroSourceGenerator" + option;
+        var defaults = GeneratorInput.Create([s_sample], [], new ProjectConfig { AvroLibrary = "None" });
+        var invalid = GeneratorInput.Create([s_sample], [], new ProjectConfig
+        {
+            AvroLibrary = "None",
+            GlobalOptions = { [property] = value },
+        });
+        var token = TestContext.Current.CancellationToken;
+
+        var expected = defaults.GeneratorDriver.RunGenerators(defaults.Compilation, token).GetRunResult();
+        var actual = invalid.GeneratorDriver.RunGenerators(invalid.Compilation, token).GetRunResult();
+
+        Assert.Empty(expected.Diagnostics);
+        var diagnostic = Assert.Single(actual.Diagnostics);
+        Assert.Equal("AVROSG7003", diagnostic.Id);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(Location.None, diagnostic.Location);
+        Assert.StartsWith($"MSBuild property '{property}' has invalid value '{value}'. Use ", diagnostic.GetMessage());
+        Assert.Equal(Assert.Single(expected.GeneratedTrees).ToString(), Assert.Single(actual.GeneratedTrees).ToString());
+    }
+
+    [Fact]
+    public void Each_invalid_property_is_reported_in_declaration_order()
+    {
+        string[] propertyNames =
+        [
+            "AvroSourceGeneratorAvroLibrary", "AvroSourceGeneratorLanguageFeatures", "AvroSourceGeneratorNativeUnions",
+            "AvroSourceGeneratorAccessModifier", "AvroSourceGeneratorRecordDeclaration",
+            "AvroSourceGeneratorReferenceResolution", "AvroSourceGeneratorDuplicateResolution",
+        ];
+        var config = new ProjectConfig();
+        foreach (var property in propertyNames.Reverse())
+            config.GlobalOptions.Add(property, "invalid");
+
+        var first = Read(config);
+        var second = Read(config);
+
+        Assert.Equal(propertyNames, first.Diagnostics.Select(diagnostic => (string)diagnostic.Arguments[0]!));
+        Assert.Equal(first, second);
+        Assert.Equal(first.GetHashCode(), second.GetHashCode());
+    }
+
+    [Theory]
+    [InlineData(IncrementalGeneratorOutputKind.None)]
+    [InlineData(IncrementalGeneratorOutputKind.Implementation)]
+    public void Models_and_diagnostics_are_available_in_both_driver_modes(IncrementalGeneratorOutputKind disabledOutputs)
+    {
+        var input = GeneratorInput.Create(
+            [s_sample, ProjectFile.Schema("\"string\"", "invalid.avsc"), ProjectFile.CSharp("public sealed class Consumer { public Sample Model { get; set; } }")],
+            [],
+            new ProjectConfig { AvroLibrary = "None", AccessModifier = "99" },
+            disabledOutputs);
+        var token = TestContext.Current.CancellationToken;
+
+        var driver = input.GeneratorDriver.RunGeneratorsAndUpdateCompilation(input.Compilation, out var output, out var diagnostics, token);
+
+        Assert.Equal(2, diagnostics.Length);
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "AVROSG7003");
+        Assert.Contains(diagnostics, diagnostic => diagnostic.Id == "AVROSG3002" && diagnostic.Location.GetLineSpan().Path == "invalid.avsc");
+        Assert.Single(driver.GetRunResult().GeneratedTrees);
+        Assert.Empty(output.GetDiagnostics(token).Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+
+        driver = driver.RunGenerators(input.Compilation, token);
+        var steps = StepTracking.GetTrackedSteps(driver.GetRunResult());
+        foreach (var stage in new[] { "ProjectProperties", "AvroCompilation", "RenderedFile" })
+            Assert.All(steps[stage].SelectMany(step => step.Outputs), value => Assert.Equal(IncrementalStepRunReason.Cached, value.Reason));
+    }
+
+    [Fact]
+    public void Correcting_an_invalid_option_clears_the_diagnostic_and_reuses_source()
+    {
+        var initial = GeneratorInput.Create([s_sample], [], new ProjectConfig { AvroLibrary = "None", AccessModifier = "99" });
+        var repeated = GeneratorInput.Create([s_sample], [], new ProjectConfig { AvroLibrary = "None", AccessModifier = "99" });
+        var corrected = GeneratorInput.Create([s_sample], [], new ProjectConfig { AvroLibrary = "None", AccessModifier = "Public" });
+        var token = TestContext.Current.CancellationToken;
+
+        var driver = initial.GeneratorDriver.RunGenerators(initial.Compilation, token);
+        var initialResult = driver.GetRunResult();
+        Assert.Equal("AVROSG7003", Assert.Single(initialResult.Diagnostics).Id);
+
+        driver = driver.WithUpdatedAnalyzerConfigOptions(repeated.OptionsProvider).RunGenerators(initial.Compilation, token);
+        var repeatedResult = driver.GetRunResult();
+        Assert.Equal(Assert.Single(initialResult.Diagnostics).GetMessage(), Assert.Single(repeatedResult.Diagnostics).GetMessage());
+        Assert.All(StepTracking.GetTrackedSteps(repeatedResult)["ProjectProperties"].SelectMany(step => step.Outputs),
+            value => Assert.Equal(IncrementalStepRunReason.Unchanged, value.Reason));
+
+        driver = driver.WithUpdatedAnalyzerConfigOptions(corrected.OptionsProvider).RunGenerators(initial.Compilation, token);
+        var correctedResult = driver.GetRunResult();
+        Assert.Empty(correctedResult.Diagnostics);
+        Assert.Equal(Assert.Single(initialResult.GeneratedTrees).ToString(), Assert.Single(correctedResult.GeneratedTrees).ToString());
+        Assert.All(StepTracking.GetTrackedSteps(correctedResult)["RenderedFile"].SelectMany(step => step.Outputs),
+            value => Assert.Equal(IncrementalStepRunReason.Cached, value.Reason));
     }
 
     [Theory]

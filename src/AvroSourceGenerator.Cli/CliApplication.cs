@@ -124,11 +124,10 @@ internal static class CliApplication
 
     private static Option<T> EnumOption<T>(string name, T defaultValue, string description, Func<T, string?>? validate = null) where T : struct, Enum
     {
-        var names = Enum.GetNames<T>();
-        var flags = typeof(T).IsDefined(typeof(FlagsAttribute), inherit: false);
+        var allowedValues = NamedEnumValues<T>.AllowedValues;
         return new Option<T>(name)
         {
-            Description = $"{description} Values: {string.Join(", ", names)}.",
+            Description = $"{description} Values: {allowedValues}.",
             DefaultValueFactory = _ => defaultValue,
             CustomParser = result =>
             {
@@ -138,12 +137,9 @@ internal static class CliApplication
                     return default;
                 }
                 var value = result.Tokens.Single().Value;
-                var parts = value.Split(',');
-                if ((!flags && parts.Length != 1) ||
-                    parts.Any(part => !names.Contains(part.Trim(), StringComparer.OrdinalIgnoreCase)) ||
-                    !Enum.TryParse<T>(value, ignoreCase: true, out var parsed))
+                if (!NamedEnumValues<T>.TryParse(value, out var parsed))
                 {
-                    result.AddError($"Invalid value '{value}' for {name}. Use {string.Join(", ", names)}.");
+                    result.AddError($"Invalid value '{value}' for {name}. Use {allowedValues}.");
                     return default;
                 }
                 if (validate?.Invoke(parsed) is { } message)

@@ -64,6 +64,7 @@ If the command-line build succeeds but the editor still shows stale errors, relo
 | `AVROSG7000` | No supported runtime detected | Install a runtime or select `AvroSourceGeneratorAvroLibrary=None`. |
 | `AVROSG7001` | Multiple supported runtimes detected | Select the intended runtime explicitly. |
 | `AVROSG7002` | Chr support removed in 0.8.0 | Migrate to `Apache`, explicitly select `None`, or remain on 0.7.x. See [migration guidance]({{ '/libraries/#migrating-from-chravro' | relative_url }}). |
+| `AVROSG7003` | Invalid MSBuild property value | Use one of the values listed in the diagnostic or clear the setting to select its default. |
 
 ## An imported file exists but cannot be found
 

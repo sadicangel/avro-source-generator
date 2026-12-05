@@ -8,49 +8,70 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.version.outputs.package_version }}
+      stable: ${{ steps.version.outputs.stable }}
+    steps:
+      - name: Validate version
+        id: version
+        env:
+          GITHUB_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Invalid semantic version: $VERSION"
+            exit 1
+          fi
+          echo "package_version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_PRERELEASE" == "true" || "${VERSION%%+*}" == *-* ]]; then
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-packages:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      package_version: ${{ needs.version.outputs.package_version }}
+      skip_validation: ${{ needs.version.outputs.stable != 'true' }}
+
   publish:
+    needs: [version, build-packages]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
       id-token: write
     steps:
-    - name: Validate version
-      run: |
-        VERSION=${GITHUB_REF_NAME#v}
-        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
-          echo "Invalid semantic version: $VERSION"
-          exit 1
-        fi
-        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-    - uses: actions/checkout@v5
-    - uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 10.0.x
-    - name: Setup .NET 11
-      uses: actions/setup-dotnet@v6
-      with:
-        dotnet-version: 11.0.x
-    - name: Build
-      run: dotnet build --configuration Release -p:PackageVersion="${VERSION}"
-    - name: Test
-      run: dotnet test --no-build --configuration Release --verbosity normal
-      if: (!contains(env.VERSION, '-'))
-    - name: Pack
-      run: |
-        dotnet pack src/AvroSourceGenerator.Pack/AvroSourceGenerator.Pack.csproj --no-build --configuration Release -p:PackageVersion="${VERSION}" --output ./nupkg
-        dotnet pack src/AvroSourceGenerator.Cli/AvroSourceGenerator.Cli.csproj --no-build --configuration Release -p:PackageVersion="${VERSION}" --output ./nupkg
-        dotnet pack src/AvroSourceGenerator.Core/AvroSourceGenerator.Core.csproj --no-build --configuration Release -p:PackageVersion="${VERSION}" --output ./nupkg
-    - name: Publish to GitHub
-      run: dotnet nuget push ./nupkg/*.nupkg --source "https://nuget.pkg.github.com/sadicangel/index.json" --api-key "${GITHUB_TOKEN}"
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    - name: Log in to nuget.org
-      uses: NuGet/login@v1
-      id: nuget-login
-      with:
-        user: ${{ vars.NUGET_USER }}
-    - name: Publish to nuget.org
-      run: dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key "${NUGET_API_KEY}"
-      env:
-        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v8
+        with:
+          name: validation-package
+          path: nupkg
+      - name: Publish to GitHub
+        run: dotnet nuget push ./nupkg/*.nupkg --source "https://nuget.pkg.github.com/sadicangel/index.json" --api-key "${GITHUB_TOKEN}"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to nuget.org
+        uses: NuGet/login@v1
+        id: nuget-login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish to nuget.org
+        run: dotnet nuget push ./nupkg/*.nupkg --source "https://api.nuget.org/v3/index.json" --api-key "${NUGET_API_KEY}"
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      - name: Record published documentation version
+        env:
+          DOCS_VERSION: ${{ needs.version.outputs.stable == 'true' && needs.version.outputs.package_version || '' }}
+        run: printf '%s\n' "$DOCS_VERSION" > published-docs-version.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: published-docs-version
+          path: published-docs-version.txt
+          if-no-files-found: error

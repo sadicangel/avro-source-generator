@@ -1,16 +1,45 @@
 param(
   [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) ('avro-docs-' + [guid]::NewGuid().ToString('N'))),
-  [string]$PackageDirectory
+  [string]$PackageDirectory,
+  [string]$PackageVersion,
+  [string]$Guide = 'All'
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $versions = Get-Content -LiteralPath (Join-Path $repositoryRoot 'docs/_data/versions.json') -Raw | ConvertFrom-Json
 $stable = $versions | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+$tip = $versions | Where-Object id -EQ 'preview' | Select-Object -First 1
+if (!$tip) {
+  $tip = if (Test-Path -LiteralPath (Join-Path $repositoryRoot 'docs/versions/preview/_includes/examples')) {
+    [pscustomobject]@{
+      id = 'preview'
+      label = 'Tip'
+      package_version = $stable.package_version
+      missing_reference_diagnostic = $stable.missing_reference_diagnostic
+    }
+  } else { $stable }
+}
+$selectedGuides = @(switch ($Guide) {
+  'All' { $versions }
+  'Stable' { $stable }
+  'Tip' { $tip }
+  default { $versions | Where-Object id -EQ $Guide }
+})
+if (!$selectedGuides) { throw "Unknown documentation guide: $Guide." }
+
+$candidate = if ($Guide -eq 'Tip') { $tip } else { $stable }
+if ($PackageVersion) {
+  if ($Guide -ne 'Tip' -or !$PackageDirectory) { throw 'Specify a package version with -Guide Tip and -PackageDirectory.' }
+  $candidate.package_version = $PackageVersion
+}
+
 if ($PackageDirectory) {
+  if ($candidate.id -notin $selectedGuides.id) { throw 'The selected guides do not include the local candidate.' }
   $PackageDirectory = (Resolve-Path -LiteralPath $PackageDirectory).Path
+  $archiveVersion = ($candidate.package_version -split '\+', 2)[0]
   foreach ($id in 'AvroSourceGenerator', 'AvroSourceGenerator.Cli') {
-    $package = Join-Path $PackageDirectory "$id.$($stable.package_version).nupkg"
+    $package = Join-Path $PackageDirectory "$id.$archiveVersion.nupkg"
     if (!(Test-Path -LiteralPath $package -PathType Leaf)) { throw "Missing candidate package $package." }
   }
 }
@@ -26,7 +55,7 @@ New-Item -ItemType Directory -Path $outputRoot | Out-Null
 function New-Consumer($Name, $Library, $Packages, $Schemas, $Resolution = 'Strict') {
   $directory = Join-Path (Join-Path $outputRoot $version.id) $Name
   New-Item -ItemType Directory -Path (Join-Path $directory 'schemas') -Force | Out-Null
-  $references = "<PackageReference Include=`"AvroSourceGenerator`" Version=`"$($version.package_version)`" PrivateAssets=`"all`" ExcludeAssets=`"runtime`" />"
+  $references = "<PackageReference Include=`"AvroSourceGenerator`" Version=`"[$($version.package_version)]`" PrivateAssets=`"all`" ExcludeAssets=`"runtime`" />"
   foreach ($package in $Packages.GetEnumerator()) {
     $references += "<PackageReference Include=`"$($package.Key)`" Version=`"$($package.Value)`" />"
   }
@@ -62,7 +91,7 @@ function New-Consumer($Name, $Library, $Packages, $Schemas, $Resolution = 'Stric
 function Invoke-Consumer($Directory, $ExpectedOutput, $ExpectedDiagnostic, [switch]$BuildOnly) {
   Push-Location $Directory
   try {
-    Write-Host "Verifying $($version.label): $(Split-Path $Directory -Leaf) using SDK $sdk"
+    Write-Host "Verifying $($version.label): $(Split-Path $Directory -Leaf) with package $($version.package_version) using SDK $sdk"
     $command = if ($BuildOnly) { 'build' } else { 'run' }
     $output = @(dotnet $command --configuration Release 2>&1 | ForEach-Object { "$_" })
     $result = $LASTEXITCODE
@@ -98,7 +127,7 @@ function Test-CliExample {
   Copy-Item -LiteralPath (Join-Path (Split-Path $directory) 'QuickStart/global.json') -Destination $directory
   Copy-Item -LiteralPath (Join-Path $examples 'user.avsc') -Destination (Join-Path $directory 'schemas')
   Copy-Item -LiteralPath (Join-Path $examples 'OrderPlaced.cs') -Destination (Join-Path $directory 'Contracts')
-  Write-Host "Verifying $($version.label): installed CLI using SDK $sdk"
+  Write-Host "Verifying $($version.label): installed CLI $($version.package_version) using SDK $sdk"
   Push-Location $directory
   try {
     Invoke-ToolCommand @('new', 'tool-manifest') | Out-Host
@@ -160,8 +189,8 @@ function Test-Guide {
 $previousNugetPackages = $env:NUGET_PACKAGES
 $previousDotnetHome = $env:DOTNET_CLI_HOME
 try {
-  foreach ($version in $versions) {
-    if ($PackageDirectory -and $version.id -eq $stable.id) {
+  foreach ($version in $selectedGuides) {
+    if ($PackageDirectory -and $version.id -eq $candidate.id) {
       $candidateRoot = Join-Path $outputRoot $version.id
       New-Item -ItemType Directory -Path $candidateRoot | Out-Null
       $env:NUGET_PACKAGES = Join-Path $candidateRoot 'packages'

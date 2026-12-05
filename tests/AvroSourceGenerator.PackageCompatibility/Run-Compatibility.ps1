@@ -31,7 +31,7 @@ $assemblyInspection = Join-Path $workspace 'assembly-metadata'
 function Assert-AssemblyVersion($Archive, [string]$EntryPath, [string]$ExpectedVersion) {
   $entry = $Archive.GetEntry($EntryPath)
   if (!$entry) { throw "Missing versioned assembly: $EntryPath." }
-  $path = Join-Path $assemblyInspection $EntryPath.Replace('/', '_')
+  $path = Join-Path $assemblyInspection ([IO.Path]::GetRandomFileName())
   $source = $entry.Open()
   $destination = [IO.File]::Create($path)
   try { $source.CopyTo($destination) } finally { $source.Dispose(); $destination.Dispose() }
@@ -42,6 +42,11 @@ function Assert-AssemblyVersion($Archive, [string]$EntryPath, [string]$ExpectedV
       [Reflection.AssemblyName]::GetAssemblyName($path).Version.ToString() -ne $expectedNumeric) {
     throw "Incorrect assembly version in $EntryPath; expected $ExpectedVersion ($expectedNumeric)."
   }
+}
+
+function Assert-PackageNotice($Archive, [string]$Name) {
+  $entry = $Archive.GetEntry("notices/$Name")
+  if (!$entry -or !$entry.Length) { throw "Missing package notice: $Name." }
 }
 
 # Inspect the exact package that consumers will restore, including every analyzer dependency.
@@ -64,6 +69,9 @@ try {
     throw 'The package does not contain exactly the shared dependencies and two generator variants.'
   }
   if (!$archive.GetEntry('build/AvroSourceGenerator.props')) { throw 'Compiler-visible package properties are missing.' }
+  foreach ($notice in 'Scriban.txt', 'Meziantou.Polyfill.txt', 'Microsoft.txt', 'System.Text.Json/THIRD-PARTY-NOTICES.TXT') {
+    Assert-PackageNotice $archive $notice
+  }
   $nuspec = @($archive.Entries | Where-Object FullName -Like '*.nuspec')
   if ($nuspec.Count -ne 1) { throw 'Expected one package manifest.' }
   $reader = [IO.StreamReader]::new($nuspec[0].Open())
@@ -82,6 +90,9 @@ if ($CliPackagePath) {
   try {
     $nuspec = @($archive.Entries | Where-Object FullName -Like '*.nuspec')
     if ($nuspec.Count -ne 1) { throw 'Expected one CLI package manifest.' }
+    foreach ($notice in 'Scriban.txt', 'Meziantou.Polyfill.txt', 'Microsoft.txt', 'CliDependencies.txt') {
+      Assert-PackageNotice $archive $notice
+    }
     $reader = [IO.StreamReader]::new($nuspec[0].Open())
     try { $cliManifest = [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
     if ($cliManifest.package.metadata.id -ne 'AvroSourceGenerator.Cli' -or
@@ -117,6 +128,7 @@ if ($CorePackagePath) {
     $libraries = @($archive.Entries | Where-Object FullName -Match '\.dll$' | ForEach-Object FullName)
     if (Compare-Object $libraries @('lib/netstandard2.0/AvroSourceGenerator.Core.dll')) { throw 'Unexpected Core package assemblies.' }
     if (!$archive.GetEntry('icon.png')) { throw 'Missing Core package icon.' }
+    Assert-PackageNotice $archive 'Meziantou.Polyfill.txt'
     Assert-AssemblyVersion $archive 'lib/netstandard2.0/AvroSourceGenerator.Core.dll' $packageVersion
   }
   finally { $archive.Dispose() }

@@ -92,5 +92,17 @@
                              Condition="'$(MSBuildProjectName)' == 'AvroSourceGenerator' and '%(TargetPathWithTargetPlatformMoniker.Filename)' != '$(AssemblyName)'"
                              Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     </ItemGroup>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'AvroSourceGenerator'">
+      <_GeneratorPackageFile Include="$(PkgMicrosoft_Bcl_AsyncInterfaces)/THIRD-PARTY-NOTICES.TXT"
+                             Pack="true" PackagePath="notices/Microsoft.Bcl.AsyncInterfaces/" Visible="false" />
+      <_GeneratorPackageFile Include="$(PkgSystem_Collections_Immutable)/THIRD-PARTY-NOTICES.TXT"
+                             Pack="true" PackagePath="notices/System.Collections.Immutable/" Visible="false" />
+      <_GeneratorPackageFile Include="$(PkgSystem_IO_Pipelines)/THIRD-PARTY-NOTICES.TXT"
+                             Pack="true" PackagePath="notices/System.IO.Pipelines/" Visible="false" />
+      <_GeneratorPackageFile Include="$(PkgSystem_Text_Encodings_Web)/THIRD-PARTY-NOTICES.TXT"
+                             Pack="true" PackagePath="notices/System.Text.Encodings.Web/" Visible="false" />
+      <_GeneratorPackageFile Include="$(PkgSystem_Text_Json)/THIRD-PARTY-NOTICES.TXT"
+                             Pack="true" PackagePath="notices/System.Text.Json/" Visible="false" />
+    </ItemGroup>
   </Target>
 </Project>

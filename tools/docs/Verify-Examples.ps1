@@ -1,10 +1,19 @@
 param(
-  [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) ('avro-docs-' + [guid]::NewGuid().ToString('N')))
+  [string]$OutputDirectory = (Join-Path ([System.IO.Path]::GetTempPath()) ('avro-docs-' + [guid]::NewGuid().ToString('N'))),
+  [string]$PackageDirectory
 )
 
 $ErrorActionPreference = 'Stop'
 $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $versions = Get-Content -LiteralPath (Join-Path $repositoryRoot 'docs/_data/versions.json') -Raw | ConvertFrom-Json
+$stable = $versions | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+if ($PackageDirectory) {
+  $PackageDirectory = (Resolve-Path -LiteralPath $PackageDirectory).Path
+  foreach ($id in 'AvroSourceGenerator', 'AvroSourceGenerator.Cli') {
+    $package = Join-Path $PackageDirectory "$id.$($stable.package_version).nupkg"
+    if (!(Test-Path -LiteralPath $package -PathType Leaf)) { throw "Missing candidate package $package." }
+  }
+}
 $sdk = dotnet --list-sdks | ForEach-Object { ($_ -split ' ')[0] } |
   Where-Object { $_ -match '^10\.0\.\d+$' } |
   Sort-Object { [version]$_ } -Descending | Select-Object -First 1
@@ -74,7 +83,47 @@ function Invoke-Consumer($Directory, $ExpectedOutput, $ExpectedDiagnostic, [swit
   finally { Pop-Location }
 }
 
-foreach ($version in $versions) {
+function Invoke-ToolCommand([string[]]$Arguments) {
+  $output = & dotnet @Arguments 2>&1
+  if ($LASTEXITCODE -ne 0) {
+    $output | Write-Host
+    throw "CLI example failed: dotnet $($Arguments -join ' ')"
+  }
+  return $output
+}
+
+function Test-CliExample {
+  $directory = Join-Path (Join-Path $outputRoot $version.id) 'Cli'
+  New-Item -ItemType Directory -Path (Join-Path $directory 'Contracts'), (Join-Path $directory 'schemas') -Force | Out-Null
+  Copy-Item -LiteralPath (Join-Path (Split-Path $directory) 'QuickStart/global.json') -Destination $directory
+  Copy-Item -LiteralPath (Join-Path $examples 'user.avsc') -Destination (Join-Path $directory 'schemas')
+  Copy-Item -LiteralPath (Join-Path $examples 'OrderPlaced.cs') -Destination (Join-Path $directory 'Contracts')
+  Write-Host "Verifying $($version.label): installed CLI using SDK $sdk"
+  Push-Location $directory
+  try {
+    Invoke-ToolCommand @('new', 'tool-manifest') | Out-Host
+    Invoke-ToolCommand @('tool', 'install', '--local', 'AvroSourceGenerator.Cli', '--version', $version.package_version) | Out-Host
+    $tool = @('tool', 'run', 'avro-sg', '--')
+    $toolVersion = (Invoke-ToolCommand ($tool + '--version') | Out-String).Trim()
+    if ($toolVersion -cne $version.package_version) { throw "Unexpected CLI version: $toolVersion." }
+
+    $generate = $tool + @('cs', './schemas', '--output', './Generated', '--library', 'Apache')
+    Invoke-ToolCommand $generate | Out-Host
+    Invoke-ToolCommand ($generate + '--check') | Out-Host
+    if (!(Test-Path -LiteralPath './Generated/example.User.Avro.g.cs')) { throw 'Missing generated C# model.' }
+
+    foreach ($format in 'avsc', 'avdl') {
+      $export = $tool + @($format, './Contracts/OrderPlaced.cs', '-o', './Exported')
+      Invoke-ToolCommand $export | Out-Host
+      Invoke-ToolCommand ($export + @('--type', 'Contracts.OrderPlaced', '--documentation', 'xml', '--check')) | Out-Host
+      if (!(Test-Path -LiteralPath "./Exported/Contracts.OrderPlaced.$format")) { throw "Missing exported $format schema." }
+    }
+    Write-Host 'Passed.'
+  }
+  finally { Pop-Location }
+}
+
+function Test-Guide {
   $examples = Join-Path $repositoryRoot "docs/versions/$($version.id)/_includes/examples"
   $apache = @{ 'Apache.Avro' = '1.12.2' }
   $consumer = New-Consumer 'QuickStart' 'Apache' $apache @('user.avsc')
@@ -99,10 +148,49 @@ foreach ($version in $versions) {
 
   $consumer = New-Consumer 'ProtocolExternalStrict' 'Apache' $apache @('customer.avsc', 'external-protocol.avpr')
   $program | Set-Content -LiteralPath (Join-Path $consumer 'Program.cs') -Encoding utf8
-  Invoke-Consumer $consumer -ExpectedDiagnostic 'AVROSG0005' -BuildOnly
+  Invoke-Consumer $consumer -ExpectedDiagnostic $version.missing_reference_diagnostic -BuildOnly
 
   $consumer = New-Consumer 'ProtocolExternalDeferred' 'Apache' $apache @('customer.avsc', 'external-protocol.avpr') 'Deferred'
   $program | Set-Content -LiteralPath (Join-Path $consumer 'Program.cs') -Encoding utf8
   Invoke-Consumer $consumer '42'
+
+  if (Test-Path -LiteralPath (Join-Path $examples 'OrderPlaced.cs')) { Test-CliExample }
+}
+
+$previousNugetPackages = $env:NUGET_PACKAGES
+$previousDotnetHome = $env:DOTNET_CLI_HOME
+try {
+  foreach ($version in $versions) {
+    if ($PackageDirectory -and $version.id -eq $stable.id) {
+      $candidateRoot = Join-Path $outputRoot $version.id
+      New-Item -ItemType Directory -Path $candidateRoot | Out-Null
+      $env:NUGET_PACKAGES = Join-Path $candidateRoot 'packages'
+      $env:DOTNET_CLI_HOME = Join-Path $candidateRoot 'dotnet-home'
+      $source = [Security.SecurityElement]::Escape($PackageDirectory)
+      @"
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="candidate" value="$source" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+  <packageSourceMapping>
+    <packageSource key="candidate"><package pattern="AvroSourceGenerator" /><package pattern="AvroSourceGenerator.Cli" /></packageSource>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+  </packageSourceMapping>
+</configuration>
+"@ | Set-Content -LiteralPath (Join-Path $candidateRoot 'NuGet.Config') -Encoding utf8
+    }
+    else {
+      $env:NUGET_PACKAGES = $previousNugetPackages
+      $env:DOTNET_CLI_HOME = $previousDotnetHome
+    }
+    Test-Guide
+  }
+}
+finally {
+  $env:NUGET_PACKAGES = $previousNugetPackages
+  $env:DOTNET_CLI_HOME = $previousDotnetHome
 }
 Write-Host "All documented consumers passed. Kafka examples compiled; running them requires Kafka and Schema Registry. Consumers retained at $outputRoot"

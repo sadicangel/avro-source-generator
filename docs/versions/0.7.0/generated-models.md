@@ -61,7 +61,7 @@ In the quick-start project this becomes `string? Email`. Supply Avro defaults in
 Unions of multiple record types can use generated `I…Variant` interfaces. Other unions can be represented as `object`. Code consuming an object union must handle its possible runtime types, for example with pattern matching.
 
 {: .note }
-Upcoming **0.8.0** adds opt-in [C# union types](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union). See the [0.8.0 preview guide]({{ site.repository_baseurl }}/preview/generated-models/#native-c-unions) for setup and limitations.
+Version **0.8.0** adds opt-in [C# union types](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/union). See the [0.8.0 guide]({{ site.repository_baseurl }}/0.8.0/generated-models/#native-c-unions) for setup and limitations.
 
 ## Extending generated types
 

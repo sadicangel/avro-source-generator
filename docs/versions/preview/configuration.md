@@ -98,4 +98,4 @@ Choose deferred binding for related types declared in separate JSON input files:
 
 ## C# union types
 
-In 0.8.0, set `AvroSourceGeneratorNativeUnions` to `true` to opt into native C# union types. Use .NET 11 or later and C# 15 or later with a compiler that supports union types. If you set a language feature set, choose `CSharp15` or `All`. See [native C# unions]({{ '/generated-models/#native-c-unions' | relative_url }}) for setup, preview package configuration, and limitations.
+In 0.8.0, set `AvroSourceGeneratorNativeUnions` to `true` to opt into native C# union types. Use .NET 11 or later and C# 15 or later with a compiler that supports union types. If you set a language feature set, choose `CSharp15` or `All`. See [native C# unions]({{ '/generated-models/#native-c-unions' | relative_url }}) for setup and limitations.

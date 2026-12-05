@@ -9,17 +9,17 @@ The `avro-sg cs` command generates C# models on demand using the same compiler a
 
 ## Install
 
-Install a repository-local tool, replacing `<package-version>` with the matching published package version:
+Install the tool locally from the directory that holds your repository's tool manifest. Run `dotnet new tool-manifest` first if the repository has no manifest.
 
 ```powershell
-dotnet tool install --local AvroSourceGenerator.Cli --version <package-version>
+dotnet tool install --local AvroSourceGenerator.Cli --version {{ site.docs_version.package_version }}
 dotnet tool run avro-sg -- cs ./schemas --output ./Generated --library Apache
 ```
 
 Commit the tool manifest. Other developers and CI can install that exact tool version with `dotnet tool restore`. Global installation is also supported:
 
 ```powershell
-dotnet tool install --global AvroSourceGenerator.Cli --version <package-version>
+dotnet tool install --global AvroSourceGenerator.Cli --version {{ site.docs_version.package_version }}
 avro-sg --version
 ```
 
@@ -103,10 +103,16 @@ Compiler diagnostics retain source-generator IDs, messages, severity, ordering, 
 
 Use `avsc` for Avro schema JSON and `avdl` for Avro IDL. Both commands compile a single C# file and use its resolved types to build Avro schemas. The selected writer serializes each schema to UTF-8 text and the CLI writes it to the directory specified by `--output` (`-o`). Output files use the Avro full name and format extension, for example `Contracts.OrderPlaced.avsc`.
 
+For example, save this as `Contracts/OrderPlaced.cs`:
+
+```csharp
+{% include examples/OrderPlaced.cs %}
+```
+
 ```powershell
-avro-sg avsc ./Contracts/OrderPlaced.cs -o ./Schemas
-avro-sg avdl ./Shared/OrderPlaced.cs -o ./Schemas --project ./Contracts/Contracts.csproj --framework net10.0
-avro-sg avdl ./Contracts/OrderPlaced.cs -o ./Schemas --type Contracts.OrderPlaced --documentation xml --check
+dotnet tool run avro-sg -- avsc ./Contracts/OrderPlaced.cs -o ./Schemas
+dotnet tool run avro-sg -- avdl ./Contracts/OrderPlaced.cs -o ./Schemas
+dotnet tool run avro-sg -- avdl ./Contracts/OrderPlaced.cs -o ./Schemas --type Contracts.OrderPlaced --documentation xml --check
 ```
 
 | Option | Behavior |
@@ -117,7 +123,7 @@ avro-sg avdl ./Contracts/OrderPlaced.cs -o ./Schemas --type Contracts.OrderPlace
 | `--force`, `-f` | Replace changed output files. Existing files are errors by default. |
 | `--check` | Compare expected files without writing. Extra files are ignored. This option cannot be combined with `--force`. |
 
-The tool searches from the file's directory upward and uses the first directory containing a project that compiles the file. If multiple projects in that directory include the file, select one with `--project`. Use `--project` for a linked file whose project is outside the file's parent directories. Multi-targeted projects require `--framework`.
+The tool searches from the file's directory upward and uses the first directory containing a project that compiles the file. If multiple projects in that directory include the file, select one with `--project`. Use `--project` for a linked file whose project is outside the file's parent directories. Multi-targeted projects require `--framework`. For example, add `--project ./Contracts/Contracts.csproj --framework net10.0` to select the project and framework explicitly.
 
 Project mode uses the project's references and compiler settings. Install the project's .NET SDK and restore its dependencies beforehand. If no project includes the file, the tool compiles it on its own with .NET 10 reference assemblies, C# 14, and nullable reference types enabled. Standalone input is a plain C# file.
 
@@ -128,6 +134,8 @@ C# compilation errors prevent schema generation. Compiler diagnostics go to stde
 Each output includes the named types it references. When compiling an emitted IDL file with mutually recursive types using `cs`, pass `--reference-resolution Deferred` to allow the forward reference. When compiling multiple outputs that include the same type, pass `--duplicate-resolution Ignore`.
 
 ### C# type mappings
+
+Review exported schemas before committing or registering them. In 0.8.0, inherited properties can be omitted, and `uint` and `ulong` map to signed Avro types that cannot represent their full ranges. Constructed generic types with the same Avro name can collapse into one declaration. Global-namespace types nested inside namespaced records and C# identifiers that use characters outside Avro's name grammar also need review. See [numeric and inherited mappings](https://github.com/sadicangel/avro-source-generator/issues/225) and [named types and identifiers](https://github.com/sadicangel/avro-source-generator/issues/227).
 
 Nullable value types and annotated nullable reference types add a `null` branch to the Avro type. Arrays and enumerable collections map to Avro arrays, `byte[]` maps to `bytes`, and dictionaries with string keys map to Avro maps. A property whose type cannot be represented reports an error at its C# declaration.
 

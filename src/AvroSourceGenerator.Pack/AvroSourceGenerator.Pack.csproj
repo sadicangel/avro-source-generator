@@ -22,6 +22,9 @@
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
     <None Include="../../icon.png" Pack="true" PackagePath="/" />
+    <None Include="../third-party/Microsoft.txt" Pack="true" PackagePath="notices/" />
+    <None Include="../third-party/Meziantou.Polyfill.txt" Pack="true" PackagePath="notices/" />
+    <None Include="../third-party/Scriban.txt" Pack="true" PackagePath="notices/" />
     <None Include="../../AvroSourceGenerator.props" Pack="true" PackagePath="build" Visible="false" />
     <ProjectReference Include="../AvroSourceGenerator/AvroSourceGenerator.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
     <ProjectReference Include="../AvroSourceGenerator.Roslyn5_0/AvroSourceGenerator.Roslyn5_0.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />

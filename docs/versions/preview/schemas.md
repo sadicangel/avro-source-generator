@@ -133,7 +133,9 @@ Use `import schema` for `.avsc`, `import protocol` for `.avpr`, and `import idl`
 {: .warning }
 Every imported file, including transitive imports, must also be supplied as an `AdditionalFiles` item. The generator resolves imports among those supplied inputs; it does not read extra files from disk automatically.
 
-Imports are relative to the importing file, not the project directory. Missing files, mismatched import kinds, and cycles are errors. Unused imports produce warnings.
+Import paths are relative to the importing file. For imports used to resolve named types, missing files, mismatched import kinds, and cycles are errors. Unused imports produce `AVROSG6004` and skip target validation.
+
+IDL imports make named types available for reference. RPC operations declared in an imported protocol stay on that protocol. Declare each operation on the protocol that needs to expose it.
 
 ## References between files
 
@@ -147,12 +149,12 @@ If separate JSON schemas reference one another, choose `Deferred`:
 </PropertyGroup>
 ```
 
-This resolves references after all supported inputs have been read. Declared import paths are still validated.
+This resolves references after all supported inputs have been read.
 
 ## Duplicate definitions and errors
 
 The generator treats an empty, `null`, or omitted namespace as unset. A nested declaration inherits its enclosing namespace when its own namespace is unset.
 
-Prefer one declaration for each fully qualified Avro name. See [Duplicate resolution]({{ '/configuration/#duplicate-resolution' | relative_url }}) when intentional duplicates cannot be avoided.
+Prefer one declaration for each fully qualified Avro name. In source-generator projects, also avoid names that differ only by case. Roslyn compares generated source names case-insensitively and can discard the generator's output when those names collide. See [Duplicate resolution]({{ '/configuration/#duplicate-resolution' | relative_url }}) when intentional duplicates cannot be avoided.
 
 An invalid input produces build diagnostics. Independent valid inputs still generate models, while files depending on an invalid schema are suppressed until it is fixed. See [Troubleshooting]({{ '/troubleshooting/' | relative_url }}) for common diagnostic IDs.

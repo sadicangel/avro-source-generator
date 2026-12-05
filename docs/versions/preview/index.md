@@ -47,3 +47,4 @@ The generator supports **Apache.Avro** and **library-neutral models**. The Apach
 | Customize generated code | [Configuration]({{ '/configuration/' | relative_url }}) |
 | Produce and consume generated models | [Kafka and Schema Registry]({{ '/kafka/' | relative_url }}) |
 | Fix a warning or error | [Troubleshooting]({{ '/troubleshooting/' | relative_url }}) |
+| Generate C# or Avro from the command line | [Command-line tool]({{ '/cli/' | relative_url }}) |

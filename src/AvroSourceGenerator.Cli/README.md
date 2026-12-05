@@ -39,6 +39,6 @@ avro-sg avdl ./Contracts/OrderPlaced.cs -o ./Schemas --type Contracts.OrderPlace
 
 Use `--force` to replace changed schemas or `--check` to verify them without writing.
 
-See the [preview CLI guide](https://sadicangel.github.io/avro-source-generator/preview/cli/) for options and diagnostic and exit-code behavior.
+See the [0.8.0 CLI guide](https://sadicangel.github.io/avro-source-generator/0.8.0/cli/) for options and diagnostic and exit-code behavior.
 
 Chr.Avro support is removed in 0.8.0. `--library Chr` is rejected before writing files; migrate to Apache.Avro, explicitly select `None` for standalone models, or remain on 0.7.x.

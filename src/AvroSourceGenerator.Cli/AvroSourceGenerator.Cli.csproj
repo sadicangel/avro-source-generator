@@ -27,5 +27,23 @@
     <PackageReference Include="Microsoft.Extensions.FileSystemGlobbing" />
     <None Include="README.md" Pack="true" PackagePath="/" />
     <None Include="../../icon.png" Pack="true" PackagePath="/" />
+    <None Include="../third-party/Microsoft.txt" Pack="true" PackagePath="notices/" />
+    <None Include="../third-party/Meziantou.Polyfill.txt" Pack="true" PackagePath="notices/" />
+    <None Include="../third-party/Scriban.txt" Pack="true" PackagePath="notices/" />
+    <None Include="../third-party/CliDependencies.txt" Pack="true" PackagePath="notices/" />
   </ItemGroup>
+
+  <Target Name="CollectToolNotices" BeforeTargets="_GetPackageFiles" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <_ToolPackage Include="@(RuntimeCopyLocalItems->'%(NuGetPackageId)/%(NuGetPackageVersion)')">
+        <Root>$([MSBuild]::GetDirectoryNameOfFileAbove('%(RuntimeCopyLocalItems.RootDir)%(RuntimeCopyLocalItems.Directory)', '.nupkg.metadata'))</Root>
+      </_ToolPackage>
+      <_ToolPackageDistinct Include="@(_ToolPackage->Distinct())" />
+      <_ToolNoticeCandidate Include="%(_ToolPackageDistinct.Root)/*;%(_ToolPackageDistinct.Root)/notices/*"
+                            Condition="'%(_ToolPackageDistinct.Root)' != ''"
+                            PackagePath="notices/%(_ToolPackageDistinct.Identity)/" />
+      <None Include="@(_ToolNoticeCandidate)" Pack="true" Visible="false"
+            Condition="'%(_ToolNoticeCandidate.Filename)' == 'LICENSE' or '%(_ToolNoticeCandidate.Filename)' == 'NOTICE' or '%(_ToolNoticeCandidate.Filename)' == 'THIRD-PARTY-NOTICES' or '%(_ToolNoticeCandidate.Filename)' == 'ThirdPartyNotices'" />
+    </ItemGroup>
+  </Target>
 </Project>

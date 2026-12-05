@@ -22,6 +22,7 @@
     <PackageReference Include="System.Text.Json" />
     <PackageReference Include="Meziantou.Polyfill" PrivateAssets="all" />
     <None Include="../../icon.png" Pack="true" PackagePath="/" />
+    <None Include="../third-party/Meziantou.Polyfill.txt" Pack="true" PackagePath="notices/" />
   </ItemGroup>
 
 </Project>

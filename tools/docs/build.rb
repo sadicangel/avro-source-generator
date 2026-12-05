@@ -62,6 +62,10 @@ stable = versions.find { |version| version["channel"] == "Stable" }
 abort "No default stable version configured" unless stable
 redirects = { "" => "", "serialization" => "kafka" }
 stable["topics"].each { |topic| redirects[topic] = topic unless topic == "index" }
+if versions.none? { |version| version["id"] == "preview" }
+  redirects["preview"] = ""
+  stable["topics"].each { |topic| redirects["preview/#{topic}"] = topic unless topic == "index" }
+end
 redirects.each do |old_topic, new_topic|
   target = "#{settings.fetch('baseurl')}/#{stable['id']}/"
   target += "#{new_topic}/" unless new_topic.empty?

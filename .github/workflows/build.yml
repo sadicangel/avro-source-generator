@@ -4,6 +4,14 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
+  workflow_call:
+    inputs:
+      package_version:
+        type: string
+        default: 0.0.0-development
+      skip_validation:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,8 +19,32 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      package_version: ${{ steps.version.outputs.value }}
     steps:
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 2
+    - name: Select package version
+      id: version
+      shell: pwsh
+      env:
+        REQUESTED_VERSION: ${{ inputs.package_version || '0.0.0-development' }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        $version = $env:REQUESTED_VERSION
+        if ($env:BASE_SHA) {
+          $baseCatalog = git show "${env:BASE_SHA}:docs/_data/versions.json"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the base documentation catalog.' }
+          $previous = $baseCatalog | ConvertFrom-Json | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+          $stable = Get-Content docs/_data/versions.json -Raw | ConvertFrom-Json | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+          if ($stable.package_version -cne $previous.package_version) { $version = $stable.package_version }
+        }
+        if ($version -cnotmatch '\A\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z') {
+          throw "Invalid package version: $version."
+        }
+        "PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
+        "value=$version" >> $env:GITHUB_OUTPUT
     - name: Setup .NET
       uses: actions/setup-dotnet@v6
       with:
@@ -26,13 +58,13 @@ jobs:
       run: dotnet restore avro-source-generator.slnx
     - name: Build
       id: compile
-      run: dotnet build avro-source-generator.slnx --no-restore --configuration Release -p:PackageVersion=0.0.0-development
+      run: dotnet build avro-source-generator.slnx --no-restore --configuration Release -p:PackageVersion="$PACKAGE_VERSION"
     - name: Pack
       id: pack
       run: |
-        dotnet pack src/AvroSourceGenerator.Pack/AvroSourceGenerator.Pack.csproj --no-build --configuration Release -p:PackageVersion=0.0.0-development --output artifacts/packages
-        dotnet pack src/AvroSourceGenerator.Cli/AvroSourceGenerator.Cli.csproj --no-build --configuration Release -p:PackageVersion=0.0.0-development --output artifacts/packages
-        dotnet pack src/AvroSourceGenerator.Core/AvroSourceGenerator.Core.csproj --no-build --configuration Release -p:PackageVersion=0.0.0-development --output artifacts/packages
+        dotnet pack src/AvroSourceGenerator.Pack/AvroSourceGenerator.Pack.csproj --no-build --configuration Release -p:PackageVersion="$PACKAGE_VERSION" --output artifacts/packages
+        dotnet pack src/AvroSourceGenerator.Cli/AvroSourceGenerator.Cli.csproj --no-build --configuration Release -p:PackageVersion="$PACKAGE_VERSION" --output artifacts/packages
+        dotnet pack src/AvroSourceGenerator.Core/AvroSourceGenerator.Core.csproj --no-build --configuration Release -p:PackageVersion="$PACKAGE_VERSION" --output artifacts/packages
     - uses: actions/upload-artifact@v7
       id: package_artifact
       with:
@@ -78,6 +110,7 @@ jobs:
         if ($env:TEST_BINARY_URL) { "`n[Test binaries]($env:TEST_BINARY_URL)" >> $env:GITHUB_STEP_SUMMARY }
 
   unit-tests:
+    if: ${{ !inputs.skip_validation }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -116,6 +149,7 @@ jobs:
         else { 'No test report was produced.' >> $env:GITHUB_STEP_SUMMARY }
 
   integration-tests:
+    if: ${{ !inputs.skip_validation }}
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -154,10 +188,13 @@ jobs:
         else { 'No test report was produced.' >> $env:GITHUB_STEP_SUMMARY }
 
   compatibility:
+    if: ${{ !inputs.skip_validation }}
     needs: build
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v5
+      with:
+        fetch-depth: 2
     - name: Setup minimum SDK
       id: minimum
       uses: actions/setup-dotnet@v6
@@ -185,10 +222,12 @@ jobs:
         MINIMUM_SDK: ${{ steps.minimum.outputs.dotnet-version }}
         STABLE_SDK: ${{ steps.stable.outputs.dotnet-version }}
         PREVIEW_SDK: ${{ steps.preview.outputs.dotnet-version }}
+        PACKAGE_VERSION: ${{ needs.build.outputs.package_version }}
       run: |
-        $generator = Get-Item artifacts/packages/AvroSourceGenerator.0.0.0-development.nupkg
-        $cli = Get-Item artifacts/packages/AvroSourceGenerator.Cli.0.0.0-development.nupkg
-        $core = Get-Item artifacts/packages/AvroSourceGenerator.Core.0.0.0-development.nupkg
+        $archiveVersion = ($env:PACKAGE_VERSION -split '\+', 2)[0]
+        $generator = Get-Item "artifacts/packages/AvroSourceGenerator.$archiveVersion.nupkg"
+        $cli = Get-Item "artifacts/packages/AvroSourceGenerator.Cli.$archiveVersion.nupkg"
+        $core = Get-Item "artifacts/packages/AvroSourceGenerator.Core.$archiveVersion.nupkg"
         ./tests/AvroSourceGenerator.PackageCompatibility/Run-Compatibility.ps1 -PackagePath $generator.FullName -CliPackagePath $cli.FullName -CorePackagePath $core.FullName -SdkVersion $env:MINIMUM_SDK -ExpectedRoslynApiVersion 5.0 -OutputDirectory artifacts/manifests/minimum
         ./tests/AvroSourceGenerator.PackageCompatibility/Run-Compatibility.ps1 -PackagePath $generator.FullName -CliPackagePath $cli.FullName -CorePackagePath $core.FullName -SdkVersion $env:STABLE_SDK -ExpectedRoslynApiVersion latest -OutputDirectory artifacts/manifests/stable
         ./tests/AvroSourceGenerator.PackageCompatibility/Run-Compatibility.ps1 -PackagePath $generator.FullName -CliPackagePath $cli.FullName -CorePackagePath $core.FullName -SdkVersion $env:PREVIEW_SDK -ExpectedRoslynApiVersion latest -OutputDirectory artifacts/manifests/preview
@@ -196,6 +235,31 @@ jobs:
       id: parity
       shell: pwsh
       run: ./tests/AvroSourceGenerator.PackageCompatibility/Compare-GeneratedSources.ps1 -ManifestDirectory artifacts/manifests
+    - name: Verify the current guide against the packaged build
+      shell: pwsh
+      env:
+        PACKAGE_VERSION: ${{ needs.build.outputs.package_version }}
+      run: |
+        $stable = Get-Content docs/_data/versions.json -Raw | ConvertFrom-Json | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+        if ($env:PACKAGE_VERSION -ceq $stable.package_version) {
+          ./tools/docs/Verify-Examples.ps1 -Guide Stable -PackageDirectory artifacts/packages
+        } else {
+          ./tools/docs/Verify-Examples.ps1 -Guide Tip -PackageDirectory artifacts/packages -PackageVersion $env:PACKAGE_VERSION
+        }
+    - name: Verify changed archived examples
+      if: github.event_name == 'pull_request'
+      shell: pwsh
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        $changed = @(git diff --name-only $env:BASE_SHA HEAD -- docs/versions tools/docs/Verify-Examples.ps1)
+        if ($LASTEXITCODE -ne 0) { throw 'Could not identify changed examples.' }
+        $archives = Get-Content docs/_data/versions.json -Raw | ConvertFrom-Json | Where-Object channel -EQ 'Archived'
+        foreach ($guide in $archives) {
+          if ($changed -contains 'tools/docs/Verify-Examples.ps1' -or ($changed -like "docs/versions/$($guide.id)/_includes/examples/*")) {
+            ./tools/docs/Verify-Examples.ps1 -Guide $guide.id
+          }
+        }
     - name: Compatibility summary
       if: always()
       shell: pwsh
@@ -236,6 +300,7 @@ jobs:
         if ($notes.Count) { "`n$($notes -join "`n`n")" >> $env:GITHUB_STEP_SUMMARY }
 
   smoke-tests:
+    if: ${{ !inputs.skip_validation }}
     needs: build
     runs-on: ubuntu-latest
     steps:

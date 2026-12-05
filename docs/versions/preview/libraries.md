@@ -36,6 +36,9 @@ To select it explicitly:
 
 Generated records implement `Avro.Specific.ISpecificRecord`. The generator supplies the schema and the field access methods used by Apache's serializers. See [Kafka configuration]({{ '/kafka/#apacheavro' | relative_url }}).
 
+{: .warning }
+Apache.Avro 1.12.2 can return an enum union branch as an integer ordinal. When a union also accepts `int`, reading and writing the same record can change the selected Avro branch. This affects both the default and native C# union representations. Avoid mixing enum and `int` branches when forwarding decoded records with this runtime. See [Apache Avro PR #4031](https://github.com/apache/avro/pull/4031).
+
 ## Standalone models
 
 You can omit the runtime library and explicitly choose `None`:

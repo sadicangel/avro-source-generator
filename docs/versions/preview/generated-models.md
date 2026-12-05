@@ -97,15 +97,11 @@ Set `AvroSourceGeneratorNativeUnions` to `true` to use [C# union types](https://
 
 If you also set `AvroSourceGeneratorLanguageFeatures`, choose `CSharp15` or `All`. An eligible field has at least two distinct non-null C# branch types. The cases can include primitives, named types, arrays, and maps. An Avro `null` branch makes the union property nullable.
 
-{: .note }
-`AvroSourceGeneratorNativeUnions` ships with 0.8.0. The preview package linked from this guide uses `AvroSourceGeneratorPreviewFeatures=Unions` for the same opt-in.
-
 Supported feature-set values include `All`, `CSharp7_3`, `CSharp8`, `CSharp9`, `CSharp10`, `CSharp11`, `CSharp12`, `CSharp13`, `CSharp14`, and `CSharp15`. The selected set is limited by the consuming project's language version.
 
 ### Limitations
 
 - Each non-null Avro branch needs a distinct C# type to have its own case. For example, `bytes` and a `fixed` type that both map to `byte[]` share a C# case, so the generated model cannot distinguish them.
-- Apache.Avro 1.12.2 returns enum ordinals when reading unions. This prevents correct enum deserialization and can make enum branches indistinguishable from each other or an `int` branch. The fix is tracked in [Apache Avro PR #4031](https://github.com/apache/avro/pull/4031).
 - Test the serializer with every branch in your schema before relying on the feature in an application.
 
 ## Extending generated types

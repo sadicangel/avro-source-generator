@@ -24,16 +24,16 @@
 
 Use **.NET SDK 10.0.100 or later**. Visual Studio users should use **Visual Studio 2026 18.0 or later** with .NET 10 support.
 
-Stable 0.7.x supports Chr.Avro. For upgrades to 0.8.0, follow the [Chr.Avro migration guide](https://sadicangel.github.io/avro-source-generator/preview/libraries/#migrating-from-chravro).
+0.8.0 supports Apache.Avro and standalone models. For projects upgrading from Chr.Avro, see the [migration guide](https://sadicangel.github.io/avro-source-generator/0.8.0/libraries/#migrating-from-chravro) and the [archived 0.7.0 guide](https://sadicangel.github.io/avro-source-generator/0.7.0/).
 
-The quick start below uses stable **AvroSourceGenerator 0.7.0** and targets `net10.0`. [0.8.0 preview features](https://sadicangel.github.io/avro-source-generator/preview/generated-models/#native-c-unions), including native C# unions, have separate requirements.
+The quick start uses **AvroSourceGenerator 0.8.0** and targets `net10.0`. [Native C# unions](https://sadicangel.github.io/avro-source-generator/0.8.0/generated-models/#native-c-unions) require .NET 11 or later and a compiler with C# 15 union support.
 
 ## Installation & Basic Usage
 
 From your existing project directory, install the generator and Apache runtime:
 
 ```bash
-dotnet add package AvroSourceGenerator --version 0.7.0
+dotnet add package AvroSourceGenerator --version 0.8.0
 dotnet add package Apache.Avro --version 1.12.2
 ```
 
@@ -41,7 +41,7 @@ In your `.csproj`, update the installed generator reference to a build-only depe
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="AvroSourceGenerator" Version="0.7.0"
+  <PackageReference Include="AvroSourceGenerator" Version="0.8.0"
                     PrivateAssets="all" ExcludeAssets="runtime" />
   <PackageReference Include="Apache.Avro" Version="1.12.2" />
   <AdditionalFiles Include="schemas/*.avsc" />
@@ -78,7 +78,7 @@ Console.WriteLine($"{user.Name} <{user.Email}>");
 
 Run `dotnet build`. The generator creates `example.User` during compilation. The code above prints `Ada <ada@example.com>`.
 
-You can also use [Chr.Avro or standalone models](https://sadicangel.github.io/avro-source-generator/0.7.0/libraries/), and include [protocols, IDL, and imports](https://sadicangel.github.io/avro-source-generator/0.7.0/schemas/).
+You can also use [standalone models](https://sadicangel.github.io/avro-source-generator/0.8.0/libraries/), and include [protocols, IDL, and imports](https://sadicangel.github.io/avro-source-generator/0.8.0/schemas/).
 
 ## Example Output
 
@@ -94,40 +94,39 @@ public partial record User
 }
 ```
 
-The Apache target also generates the `ISpecificRecord` implementation. Read about [generated models](https://sadicangel.github.io/avro-source-generator/0.7.0/generated-models/) and [extending partial types](https://sadicangel.github.io/avro-source-generator/0.7.0/generated-models/#extending-generated-types).
+The Apache target also generates the `ISpecificRecord` implementation. Read about [generated models](https://sadicangel.github.io/avro-source-generator/0.8.0/generated-models/) and [extending partial types](https://sadicangel.github.io/avro-source-generator/0.8.0/generated-models/#extending-generated-types).
 
 ## Documentation
 
 | Topic | Guide |
 |:---|:---|
-| First generated model | [Getting started](https://sadicangel.github.io/avro-source-generator/0.7.0/getting-started/) |
-| Input formats, imports, and shared types | [Schemas and imports](https://sadicangel.github.io/avro-source-generator/0.7.0/schemas/) |
-| Types, nullability, and partial declarations | [Generated models](https://sadicangel.github.io/avro-source-generator/0.7.0/generated-models/) |
-| Apache.Avro, Chr.Avro, or no runtime | [Avro libraries](https://sadicangel.github.io/avro-source-generator/0.7.0/libraries/) |
-| MSBuild properties and defaults | [Configuration](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/) |
-| Typed producers, consumers, and schema registration | [Kafka and Schema Registry](https://sadicangel.github.io/avro-source-generator/0.7.0/kafka/) |
-| Build diagnostics and common fixes | [Troubleshooting](https://sadicangel.github.io/avro-source-generator/0.7.0/troubleshooting/) |
-| Preview packages and native unions | [0.8.0 preview guide](https://sadicangel.github.io/avro-source-generator/preview/generated-models/#native-c-unions) |
+| First generated model | [Getting started](https://sadicangel.github.io/avro-source-generator/0.8.0/getting-started/) |
+| Input formats, imports, and shared types | [Schemas and imports](https://sadicangel.github.io/avro-source-generator/0.8.0/schemas/) |
+| Types, nullability, and partial declarations | [Generated models](https://sadicangel.github.io/avro-source-generator/0.8.0/generated-models/) |
+| Apache.Avro or standalone models | [Avro libraries](https://sadicangel.github.io/avro-source-generator/0.8.0/libraries/) |
+| MSBuild properties and defaults | [Configuration](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/) |
+| Typed producers, consumers, and schema registration | [Kafka and Schema Registry](https://sadicangel.github.io/avro-source-generator/0.8.0/kafka/) |
+| Build diagnostics and common fixes | [Troubleshooting](https://sadicangel.github.io/avro-source-generator/0.8.0/troubleshooting/) |
+| Generate C# or Avro on demand | [Command-line tool](https://sadicangel.github.io/avro-source-generator/0.8.0/cli/) |
 
 ## Command-line tool
 
-The `AvroSourceGenerator.Cli` .NET tool generates C# models on demand with `avro-sg cs`. See the [preview CLI guide](https://sadicangel.github.io/avro-source-generator/preview/cli/).
+The `AvroSourceGenerator.Cli` .NET tool generates C# models with `avro-sg cs` and exports Avro from C# with `avro-sg avsc` or `avro-sg avdl`. See the [CLI guide](https://sadicangel.github.io/avro-source-generator/0.8.0/cli/).
 
 ## Samples
 
-- [Apache.Avro](https://github.com/sadicangel/avro-source-generator/tree/v0.7.0/samples/AvroSourceGenerator.ApacheAvro) — model generation and IDL.
-- [Confluent Kafka](https://github.com/sadicangel/avro-source-generator/tree/v0.7.0/samples/AvroSourceGenerator.ConfluentKafka) — Apache serializers with Kafka and Schema Registry.
-- [Chr.Avro Kafka](https://github.com/sadicangel/avro-source-generator/tree/v0.7.0/samples/AvroSourceGenerator.ChrAvroKafka) — Chr serializers with Kafka and Schema Registry.
+- [Apache.Avro](https://github.com/sadicangel/avro-source-generator/tree/v0.8.0/samples/AvroSourceGenerator.ApacheAvro) — model generation and IDL.
+- [Confluent Kafka](https://github.com/sadicangel/avro-source-generator/tree/v0.8.0/samples/AvroSourceGenerator.ConfluentKafka) — Apache serializers with Kafka and Schema Registry.
 
-These links target stable examples. Samples in the current `main` checkout target .NET 11 and use the development SDK selected by [global.json](global.json). Kafka samples also require Docker. See [running repository samples](https://sadicangel.github.io/avro-source-generator/0.7.0/kafka/#complete-examples-with-local-containers) for details.
+These links target stable examples. Samples in the current `main` checkout target .NET 11 and use the development SDK selected by [global.json](global.json). Kafka samples also require Docker. See [running repository samples](https://sadicangel.github.io/avro-source-generator/0.8.0/kafka/#complete-examples-with-local-containers) for details.
 
 ## Extending Generated Types
 
-Add members in your own matching partial record or class; generated enums cannot be extended with partial declarations. See [the partial-type example](https://sadicangel.github.io/avro-source-generator/0.7.0/generated-models/#extending-generated-types).
+Add members in your own matching partial record or class; generated enums cannot be extended with partial declarations. See [the partial-type example](https://sadicangel.github.io/avro-source-generator/0.8.0/generated-models/#extending-generated-types).
 
 ## Configuration
 
-Set MSBuild properties in your `.csproj`. The [configuration guide](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/) documents defaults and examples.
+Set MSBuild properties in your `.csproj`. The [configuration guide](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/) documents defaults and examples.
 
 <!-- Keep existing configuration deep links useful after moving the detailed guide. -->
 <a id="access-modifier"></a>
@@ -140,9 +139,9 @@ Set MSBuild properties in your `.csproj`. The [configuration guide](https://sadi
 <a id="duplicate-resolution"></a>
 <a id="reference-resolution"></a>
 
-- [Access modifier](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/#access-modifier), [records or classes](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/#records-or-classes), and [language features](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/#language-features).
-- [Library selection](https://sadicangel.github.io/avro-source-generator/0.7.0/libraries/) and [logical type compatibility](https://sadicangel.github.io/avro-source-generator/0.7.0/libraries/#logical-type-compatibility).
-- [Duplicate resolution](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/#duplicate-resolution) and [reference resolution](https://sadicangel.github.io/avro-source-generator/0.7.0/configuration/#reference-resolution).
+- [Access modifier](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/#access-modifier), [records or classes](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/#records-or-classes), and [language features](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/#language-features).
+- [Library selection](https://sadicangel.github.io/avro-source-generator/0.8.0/libraries/) and [logical type compatibility](https://sadicangel.github.io/avro-source-generator/0.8.0/libraries/#logical-type-compatibility).
+- [Duplicate resolution](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/#duplicate-resolution) and [reference resolution](https://sadicangel.github.io/avro-source-generator/0.8.0/configuration/#reference-resolution).
 
 ## Contributing
 

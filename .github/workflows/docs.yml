@@ -17,50 +17,114 @@ on:
       - README.md
       - icon.png
   workflow_dispatch:
+  workflow_run:
+    workflows: [release]
+    types: [completed]
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.ref }}
+  group: docs-${{ github.event.workflow_run.id || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'release' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      published_version: ${{ steps.published.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        if: github.event_name == 'workflow_run'
+        with:
+          name: published-docs-version
+          path: artifacts/release
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+      - name: Check published documentation packages
+        if: github.ref == 'refs/heads/main'
+        id: published
+        shell: pwsh
+        run: |
+          $stable = Get-Content docs/_data/versions.json -Raw | ConvertFrom-Json | Where-Object channel -EQ 'Stable' | Select-Object -First 1
+          $version = $stable.package_version
+          if (!$version) { throw 'No stable documentation package version is configured.' }
+          $afterRelease = $env:GITHUB_EVENT_NAME -eq 'workflow_run'
+          if ($afterRelease) {
+            $released = [IO.File]::ReadAllText((Resolve-Path artifacts/release/published-docs-version.txt).Path).Trim()
+            if ($released -cne $version) {
+              Write-Host 'The completed release does not match the stable guide on main.'
+              return
+            }
+          }
+
+          $deadline = [DateTime]::UtcNow.AddMinutes(15)
+          do {
+            $missing = @('avrosourcegenerator', 'avrosourcegenerator.cli' | Where-Object {
+              try {
+                $index = Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$_/index.json" -SkipHttpErrorCheck -TimeoutSec 20
+                $index.StatusCode -ne 200 -or ($index.Content | ConvertFrom-Json).versions -cnotcontains $version
+              } catch {
+                if (!$afterRelease) { throw }
+                Write-Warning $_
+                $true
+              }
+            })
+            if (!$missing) {
+              "version=$version" >> $env:GITHUB_OUTPUT
+              return
+            }
+            if (!$afterRelease) {
+              Write-Host "Pages deployment is waiting for version $version on NuGet.org."
+              return
+            }
+            Start-Sleep -Seconds 20
+          } while ([DateTime]::UtcNow -lt $deadline)
+          throw "NuGet.org did not list version $version for $($missing -join ', ') within 15 minutes."
       - uses: ruby/setup-ruby@v1
+        if: github.event_name != 'workflow_run' || steps.published.outputs.version != ''
         with:
           ruby-version: '3.4'
           bundler-cache: true
           working-directory: docs
       - name: Build documentation
+        if: github.event_name != 'workflow_run' || steps.published.outputs.version != ''
         env:
           JEKYLL_ENV: production
         run: bundle exec --gemfile docs/Gemfile ruby tools/docs/build.rb
       - name: Validate links and assets
+        if: github.event_name != 'workflow_run' || steps.published.outputs.version != ''
         run: |
           bundle exec --gemfile docs/Gemfile ruby tools/docs/test_check_links.rb
           bundle exec --gemfile docs/Gemfile ruby tools/docs/check_links.rb artifacts/docs-site --baseurl /avro-source-generator
       - uses: actions/setup-dotnet@v6
+        if: steps.published.outputs.version != ''
         with:
           dotnet-version: 10.0.x
-      - name: Verify package-based examples on .NET 10
+      - name: Verify published stable examples on .NET 10
+        if: steps.published.outputs.version != ''
         shell: pwsh
-        run: ./tools/docs/Verify-Examples.ps1
+        run: ./tools/docs/Verify-Examples.ps1 -Guide Stable
       - uses: actions/upload-pages-artifact@v4
+        if: steps.published.outputs.version != ''
         with:
           path: artifacts/docs-site
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.published_version != ''
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: write
       id-token: write
+    concurrency:
+      group: docs-pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
